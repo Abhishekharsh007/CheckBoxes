@@ -12,6 +12,8 @@ const CHECKBOX_STATE_KEY = 'checkbox-state';
 //     checkboxes: new Array(CHECKBOX_SIZE).fill(false),
 // };
 
+const rateLimitingHashMap = new Map();
+
 async function main() {
     const PORT = process.env.PORT ?? 8000;
 
@@ -38,6 +40,18 @@ async function main() {
             console.log(`[Socket:${socket.id}]:client:checkbox:change`, data);
             // io.emit('client:checkbox:change', data);
             // state.checkboxes[data.index] = data.checked;
+
+            // const lastOperationTime = rateLimitingHashMap.get(socket.id);
+            const lastOperationTime = await redis.get(`rate-limiting:${socket.id}`);
+            if (lastOperationTime) {
+                const timeElapsed = Date.now() - lastOperationTime;
+                if (timeElapsed < 5.5 * 1000) { 
+                    socket.emit('server:error', { error: `Please wait` });
+                    return;
+                }
+            }
+            // rateLimitingHashMap.set(socket.id, Date.now());
+            await redis.set(`rate-limiting:${socket.id}`, Date.now());
 
             const existingState = await redis.get(CHECKBOX_STATE_KEY);
             if (existingState) { 

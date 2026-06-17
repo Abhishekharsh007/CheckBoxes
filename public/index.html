@@ -61,32 +61,105 @@
         input[type="checkbox"]:checked {
             accent-color: #ff6b6b;
         }
+
+        #toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: rgba(255, 107, 107, 0.95);
+            backdrop-filter: blur(10px);
+            color: #fff;
+            padding: 16px 24px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px rgba(255, 107, 107, 0.3);
+            font-size: 14px;
+            font-weight: 500;
+            max-width: 400px;
+            word-wrap: break-word;
+            animation: slideIn 0.3s ease-out;
+            z-index: 1000;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+
+            to {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+        }
+
+        #toast.hide {
+            animation: slideOut 0.3s ease-in forwards;
+        }
     </style>
 </head>
 
 <body>
     <h1>CheckBoxes</h1>
     <div id="container"></div>
+    <div id="toast" style="display: none;"></div>
     <script src="/socket.io/socket.io.js"></script>
     <script>
         const socket = io();
         const container = document.getElementById('container');
+        const toastElement = document.getElementById('toast');
+        let toastTimeout;
         // const CHECKBOX_COUNT = 100;
+
+        function showToast(message) {
+            clearTimeout(toastTimeout);
+            toastElement.textContent = message;
+            toastElement.classList.remove('hide');
+            toastElement.style.display = 'block';
+
+            toastTimeout = setTimeout(() => {
+                toastElement.classList.add('hide');
+                setTimeout(() => {
+                    toastElement.style.display = 'none';
+                }, 300);
+            }, 4000);
+        }
+
+        socket.on('server:error', (data) => {
+            const errorMessage = (data && data.error) || 'Something went wrong! Please try again later.';
+            showToast(errorMessage);
+        });
 
         socket.on('client:checkbox:change', (data) => {
             console.log(`Socket Server Event`, data);
             const { index, checked } = data;
 
             const input = document.getElementById(`checkbox-${index}`);
-            if(input) {
+            if (input) {
                 input.checked = checked;
             }
         });
 
-        window.addEventListener('load', async() => {
-            const response = await fetch('/checkboxes', {method: 'GET'});
+        async function fetchStateFromServer() {
+            while(container.firstChild) {
+                container.removeChild(container.firstChild);
+            }
+            
+            const response = await fetch('/checkboxes', { method: 'GET' });
             const data = await response.json();
-            if(data && data.checkboxes) {
+            if (data && data.checkboxes) {
                 data.checkboxes.forEach((serverValue, index) => {
                     const input = document.createElement('input');
                     input.type = 'checkbox';
@@ -97,10 +170,15 @@
                         const checked = event.target.checked;
                         console.log('Checkbox Changed', { index, checked });
                         socket.emit('client:checkbox:change', { index, checked });
+                        fetchStateFromServer();
                     });
                     container.appendChild(input);
                 })
             }
+        }
+
+        window.addEventListener('load', async () => {
+            fetchStateFromServer();
         });
 
     </script>
